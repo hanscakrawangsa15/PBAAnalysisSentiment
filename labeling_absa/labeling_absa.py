@@ -49,11 +49,10 @@ ANNOTATORS = ["Shafwa", "Hans", "Gerald", "Clay", "Baqhiz"]
 ASSIGN_SEED = 42   # jangan diubah -> supaya pembagian data per orang tetap sama
 
 ASPECTS = [
-    {"key": "mbg", "label": "Program MBG (Makan Bergizi Gratis)"},
-    {"key": "pidato", "label": "Isi & Gaya Pidato"},
-    {"key": "pribadi", "label": "Pribadi / Karakter Presiden"},
-    {"key": "luar_negeri", "label": "Kebijakan Luar Negeri (Nuklir/Iran, dll)"},
-    {"key": "pemerintahan", "label": "Pemerintahan / Kinerja Umum"},
+    {"key": "program_kebijakan", "label": "Program & Kebijakan (dalam & luar negeri, mis. MBG, nuklir/Iran)"},
+    {"key": "dampak", "label": "Dampak bagi Masyarakat"},
+    {"key": "pribadi_presiden", "label": "Pribadi Presiden (gaya bicara & pribadi)"},
+    {"key": "pemerintahan_umum", "label": "Pemerintahan Umum (menteri, DPR/MPR, di luar pribadi presiden)"},
 ]
 SENTIMENT_CHOICES = ["tidak_dibahas", "negatif", "netral", "positif"]
 SENTIMENT_LABELS = {"tidak_dibahas": "Tidak Dibahas", "negatif": "Negatif",
