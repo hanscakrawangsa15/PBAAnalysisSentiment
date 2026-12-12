@@ -54,6 +54,8 @@ def _siapkan():
 _siapkan()
 
 import random
+import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -69,6 +71,8 @@ BASE_DIR = Path(__file__).resolve().parent
 
 RAW_FILE = BASE_DIR.parent / "data" / "comments.csv"   # data mentah, TIDAK disentuh
 OUTPUT_DIR = BASE_DIR                                  # tiap orang punya file sendiri di sini
+BACKUP_DIR = BASE_DIR / "backups"                      # cadangan berkala, folder terpisah dari file utama
+BACKUP_EVERY = 10                                      # simpan 1 cadangan tiap kelipatan 10 komentar selesai
 
 ANNOTATORS = ["Shafwa", "Hans", "Gerald", "Clay", "Baqhiz"]
 ASSIGN_SEED = 42   # jangan diubah -> supaya pembagian data per orang tetap sama
@@ -161,7 +165,28 @@ def load_person_df(name):
 
 
 def save_person_df(name):
-    state['dfs'][name].to_csv(output_path(name), index=False, encoding='utf-8')
+    """Simpan progres anotator ke CSV, tahan terhadap proses yang tiba-tiba
+    ke-kill/berhenti di tengah jalan: tulis ATOMIC (file sementara lalu
+    os.replace()) + cadangan berkala ke folder backups/ tiap BACKUP_EVERY
+    komentar selesai. Lihat labeling_absa.py untuk penjelasan lengkap."""
+    path = output_path(name)
+    df = state['dfs'][name]
+
+    fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.stem}_", suffix=".tmp")
+    os.close(fd)
+    try:
+        df.to_csv(tmp_path, index=False, encoding='utf-8')
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+    n_done = int((df['status'] == 'selesai').sum())
+    if n_done > 0 and n_done % BACKUP_EVERY == 0:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+        shutil.copy2(path, BACKUP_DIR / f"{path.stem}_{n_done}_{ts}.csv")
 
 
 def get_session(name):

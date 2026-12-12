@@ -14,6 +14,13 @@ Web app untuk anotasi GOLD dataset ABSA (Aspect-Based Sentiment Analysis).
   aspect/opinion term.
 - Auto-save per klik "Simpan & Lanjut", file csv per orang sendiri-sendiri
   (aman kalau dikerjakan bareng-bareng lewat git, tidak akan conflict).
+- Penyimpanan ATOMIC (tulis ke file sementara dulu, baru diganti nama) --
+  kalau proses tiba-tiba ke-kill/berhenti PERSIS saat menyimpan, file utama
+  tidak pernah berakhir dalam kondisi corrupt/setengah tertulis. Selain itu
+  ada cadangan berkala ke folder backups/ tiap 10 komentar selesai, supaya
+  progres tetap aman walau file utama terhapus tidak sengaja. TETAP disarankan
+  commit & push aspek_<nama>.csv secara berkala (mis. tiap sesi anotasi
+  selesai) supaya progres juga tersimpan di GitHub, bukan cuma di laptop.
 
 Cara kerja:
 - Pilih nama dulu di halaman awal
@@ -28,7 +35,11 @@ Usage:
     Buka browser: http://localhost:5001
 """
 
+import os
 import random
+import shutil
+import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -44,6 +55,8 @@ BASE_DIR = Path(__file__).resolve().parent
 
 RAW_FILE = BASE_DIR.parent / "data" / "comments.csv"   # data mentah, TIDAK disentuh
 OUTPUT_DIR = BASE_DIR                                  # tiap orang punya file sendiri di sini
+BACKUP_DIR = BASE_DIR / "backups"                      # cadangan berkala, folder terpisah dari file utama
+BACKUP_EVERY = 10                                      # simpan 1 cadangan tiap kelipatan 10 komentar selesai
 
 ANNOTATORS = ["Shafwa", "Hans", "Gerald", "Clay", "Baqhiz"]
 ASSIGN_SEED = 42   # jangan diubah -> supaya pembagian data per orang tetap sama
@@ -136,7 +149,37 @@ def load_person_df(name):
 
 
 def save_person_df(name):
-    state['dfs'][name].to_csv(output_path(name), index=False, encoding='utf-8')
+    """Simpan progres anotator ke CSV, tahan terhadap proses yang tiba-tiba
+    ke-kill/berhenti di tengah jalan:
+
+    1. Tulis ATOMIC: ke file sementara dulu, baru os.replace() ke nama asli.
+       Kalau proses mati PERSIS saat menulis, file sementara yang gagal/rusak
+       yang hilang -- file utama hasil save SEBELUMNYA tetap utuh, tidak
+       pernah ada jendela waktu di mana file utama dalam kondisi setengah
+       tertulis/corrupt (beda dengan overwrite langsung yang truncate dulu).
+    2. Cadangan berkala ke folder backups/ (nama & lokasi beda dari file
+       utama) tiap kelipatan BACKUP_EVERY komentar selesai -- supaya progres
+       tetap aman walau file utama ke-hapus tidak sengaja (mis. 'rm aspek_*.csv'
+       atau 'git clean' yang tidak menyentuh folder backups/).
+    """
+    path = output_path(name)
+    df = state['dfs'][name]
+
+    fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.stem}_", suffix=".tmp")
+    os.close(fd)
+    try:
+        df.to_csv(tmp_path, index=False, encoding='utf-8')
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+    n_done = int((df['status'] == 'selesai').sum())
+    if n_done > 0 and n_done % BACKUP_EVERY == 0:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+        shutil.copy2(path, BACKUP_DIR / f"{path.stem}_{n_done}_{ts}.csv")
 
 
 def get_session(name):
